@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Aim Trainer Pro+</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+    font-family: 'Segoe UI', sans-serif;
+    background: linear-gradient(135deg, #0f2027, #2c5364);
+    color: white;
+    text-align: center;
+}
+
+h1 { margin: 15px; }
+
+.menu {
+    display:flex;
+    justify-content:center;
+    gap:10px;
+    flex-wrap: wrap;
+}
+
+button {
+    padding:10px 15px;
+    border:none;
+    border-radius:10px;
+    background: rgba(255,255,255,0.15);
+    color:white;
+    cursor:pointer;
+    transition:0.2s;
+}
+
+button:hover { background: rgba(255,255,255,0.35); }
+
+#game {
+    width: 90vw;
+    height: 60vh;
+    margin: 20px auto;
+    position: relative;
+    border-radius: 20px;
+    background: rgba(255,255,255,0.08);
+    backdrop-filter: blur(10px);
+    overflow: hidden;
+}
+
+.target {
+    position:absolute;
+    border-radius:50%;
+    background: #ff4d4d;
+    cursor: crosshair;
+    animation: pop 0.15s ease;
+}
+
+@keyframes pop {
+    from { transform: scale(0); }
+    to { transform: scale(1); }
+}
+
+.dashboard {
+    display:flex;
+    justify-content:center;
+    gap:20px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+}
+
+.card {
+    background: rgba(255,255,255,0.1);
+    padding:10px 15px;
+    border-radius:10px;
+}
+
+</style>
+</head>
+<body>
+
+<h1>🎯 Aim Trainer PRO+</h1>
+
+<div class="menu">
+    <button onclick="start('grid','easy')">Grid Fácil</button>
+    <button onclick="start('grid','hard')">Grid Difícil</button>
+    <button onclick="start('reaction','easy')">Reaction Fácil</button>
+    <button onclick="start('reaction','hard')">Reaction Difícil</button>
+</div>
+
+<div id="game"></div>
+
+<div class="dashboard">
+    <div class="card">Score: <span id="score">0</span></div>
+    <div class="card">Precisión: <span id="accuracy">100</span>%</div>
+    <div class="card">Reacción: <span id="reaction">0</span> ms</div>
+    <div class="card">CPS: <span id="cps">0</span></div>
+    <div class="card">Récord: <span id="record">0</span></div>
+</div>
+
+<script>
+const game = document.getElementById("game");
+
+let config = {};
+let stats = {};
+let gameLoop;
+let sessionTime = 60;
+let startTime;
+
+function start(mode, difficulty) {
+    clearInterval(gameLoop);
+    game.innerHTML = "";
+
+    config = getConfig(mode, difficulty);
+    stats = {
+        score:0, shots:0, hits:0,
+        reactions:[], clicks:[]
+    };
+
+    startTime = Date.now();
+
+    gameLoop = setInterval(() => {
+        if ((Date.now() - startTime)/1000 > sessionTime) {
+            endGame(mode);
+            return;
+        }
+        spawn(mode);
+    }, config.spawnRate);
+
+    update();
+}
+
+function getConfig(mode, diff) {
+    if (mode === "grid") {
+        return diff === "easy"
+            ? { size:50, spawnRate:400 }
+            : { size:30, spawnRate:250 };
+    } else {
+        return diff === "easy"
+            ? { size:60, spawnRate:1000 }
+            : { size:35, spawnRate:500 };
+    }
+}
+
+function spawn(mode) {
+    if (mode === "grid") {
+        for (let i=0;i<3;i++) createTarget();
+    } else {
+        createTarget();
+    }
+}
+
+function createTarget() {
+    const t = document.createElement("div");
+    t.className = "target";
+
+    let size = config.size;
+    t.style.width = size+"px";
+    t.style.height = size+"px";
+
+    t.style.left = Math.random()*(game.clientWidth-size)+"px";
+    t.style.top = Math.random()*(game.clientHeight-size)+"px";
+
+    let spawnTime = Date.now();
+
+    t.onclick = () => {
+        stats.hits++;
+        stats.shots++;
+        stats.score++;
+
+        stats.reactions.push(Date.now() - spawnTime);
+        stats.clicks.push(Date.now());
+
+        t.remove();
+        update();
+    };
+
+    setTimeout(() => {
+        if (t.parentNode) {
+            t.remove();
+            stats.shots++;
+            update();
+        }
+    }, config.spawnRate);
+
+    game.appendChild(t);
+}
+
+game.onclick = (e) => {
+    if (e.target === game) {
+        stats.shots++;
+        stats.clicks.push(Date.now());
+        update();
+    }
+};
+
+function update() {
+    document.getElementById("score").textContent = stats.score;
+
+    let acc = stats.shots ? (stats.hits/stats.shots*100).toFixed(1) : 100;
+    document.getElementById("accuracy").textContent = acc;
+
+    let avgReact = stats.reactions.length
+        ? Math.round(stats.reactions.reduce((a,b)=>a+b)/stats.reactions.length)
+        : 0;
+    document.getElementById("reaction").textContent = avgReact;
+
+    let cps = calculateCPS();
+    document.getElementById("cps").textContent = cps;
+
+    let record = localStorage.getItem("aim_record") || 0;
+    if (stats.score > record) {
+        record = stats.score;
+        localStorage.setItem("aim_record", record);
+    }
+    document.getElementById("record").textContent = record;
+}
+
+function calculateCPS() {
+    let now = Date.now();
+    let lastSecond = stats.clicks.filter(t => now - t < 1000);
+    return lastSecond.length;
+}
+
+function endGame(mode) {
+    clearInterval(gameLoop);
+    alert("Fin de sesión\nScore: " + stats.score);
+}
+</script>
+
+</body>
+</html>
